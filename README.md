@@ -26,7 +26,7 @@ Include this in your `.github/workflows/main.yaml`:
 
 ```yaml
 - name: PyInstaller Windows
-  uses: gcandau/pyinstaller-action-windows@python3-12-pyinstaller-6-6
+  uses: gcandau/pyinstaller-action-windows@python3-12-pyinstaller-6-12
   with:
     path: src
 ```
