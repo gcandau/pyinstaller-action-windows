@@ -19,7 +19,9 @@ WORKDIR=${SRCDIR:-/src}
 
 SPEC_FILE=${4:-*.spec}
 
-python -m pip install --upgrade pip wheel setuptools
+# Do not upgrade pip/setuptools/wheel here: uninstalling setuptools can make
+# pip fall back to shutil.copy2 -> KERNEL32.CopyFile2, which wine 9.0 lacks,
+# and the process aborts. The versions baked into the image are used as is.
 
 #
 # In case the user specified a custom URL for PYPI, then use
