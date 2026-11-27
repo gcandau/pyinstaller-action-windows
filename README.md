@@ -1,18 +1,28 @@
 # PyInstaller-Action-Windows
 
-Github Action for building executables with PyInstaller
+Github Action for building Windows executables with PyInstaller, from a Linux runner.
+
+This branch, `python3-13-pyinstaller-6-22`, ships:
+
+| Tool | Version |
+|---|---|
+| Python (Windows, 64-bit) | 3.13.17 |
+| PyInstaller | 6.22.3 |
+| pip / setuptools / wheel | 26.3 / 80.10.2 / 0.48.0 |
+| Wine (WineHQ) | 11.0 |
+| Visual C++ runtime | 14.52 |
 
 To build your application, you need to specify where your source code is via the `path` argument, this defaults to `src`.
 
 The source code directory should have your `.spec` file that PyInstaller generates. If you don't have one, you'll need to run PyInstaller once locally to generate it.
-Also if you have another program `.spec` file you can set specific pyinstaller `.spec` file by `spec: <YOUR_SPEC_FILE_NAME>`
+If the directory holds several `.spec` files, each one is built; to build only one, set `spec: <YOUR_SPEC_FILE_NAME>`.
 
 If the `src` folder has a `requirements.txt` file, the packages will be installed into the environment before PyInstaller runs. This can also be specified via the `requirements` argument.
+The image's pip, setuptools and wheel are not upgraded at each run; pin them in your requirements if you need other versions.
 
-If you wish to specify a package mirror, this is possibly via the `pypi_url` and/or the `pypi_index_url`, these defaults are:
+To use a package mirror, set `pypi_index_url` (default `https://pypi.org/simple`); its host is trusted by pip. `pypi_url` is kept for compatibility and no longer used.
 
-- `pypi_url` = `https://pypi.python.org/`
-- `pypi_index_url` = `https://pypi.python.org/simple`
+The executables are written to `<path>/dist/windows`, which is also the action's `output`. The `.exe` files at the top of that directory are zipped into `<path>/dist/archive.zip`.
 
 > If you are using the default Python `gitignore` file, ensure to remove `.spec`.
 
@@ -20,13 +30,11 @@ If you wish to specify a package mirror, this is possibly via the `pypi_url` and
 
 ## Example usage
 
-There's an example repository where you can see this action in action: <https://github.com/JackMcKew/pyinstaller-action-windows-example>.
-
 Include this in your `.github/workflows/main.yaml`:
 
 ```yaml
 - name: PyInstaller Windows
-  uses: gcandau/pyinstaller-action-windows@python3-12-pyinstaller-6-12
+  uses: gcandau/pyinstaller-action-windows@python3-13-pyinstaller-6-22
   with:
     path: src
 ```
@@ -38,8 +46,7 @@ Here is an entire workflow for:
 - Packaging an application with PyInstaller
 - Uploading the packaged executable as an artifact
 
-``` yaml
-
+```yaml
 name: Package Application with Pyinstaller
 
 on:
@@ -51,21 +58,30 @@ on:
 jobs:
   build:
 
-    runs-on: ubuntu-latest
+    runs-on: ubuntu-24.04
 
     steps:
-    - uses: actions/checkout@v2
+    - uses: actions/checkout@v7
 
     - name: Package Application
-      uses: gcandau/pyinstaller-action-windows@python3-12-pyinstaller-6-6
+      id: pyinstaller
+      uses: gcandau/pyinstaller-action-windows@python3-13-pyinstaller-6-22
       with:
         path: src
 
-    - uses: actions/upload-artifact@v2
+    - uses: actions/upload-artifact@v7
       with:
         name: name-of-artifact
-        path: src/dist/windows
+        path: ${{ steps.pyinstaller.outputs.output }}
 ```
+
+## Runners
+
+The action is tested on `ubuntu-24.04`. The images of the previous branches (wine 9.0) do not start on Ubuntu 26.04 (`ubuntu-latest` since autumn 2026): `wine: socket : Function not implemented`. This branch's wine 11 starts with a 64-bit loader, which should avoid it; run the *Test action* workflow of this repository on both runners before moving to `ubuntu-latest`.
+
+## Docker image
+
+The image is built from [`Dockerfiles/Dockerfile-py3.13-win64`](Dockerfiles/Dockerfile-py3.13-win64) and pushed by hand to Docker Hub, see [`Dockerfiles/README.md`](Dockerfiles/README.md).
 
 ## FAQ
 

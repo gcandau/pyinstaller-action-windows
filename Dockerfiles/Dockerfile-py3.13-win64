@@ -1,0 +1,143 @@
+# Windows Python + PyInstaller running on wine, used by pyinstaller-action-windows.
+#
+# Build from the repository root (the entrypoint is copied from there):
+#   docker build -f Dockerfiles/Dockerfile-py3.13-win64 --platform=linux/amd64 \
+#     -t gcandau/pyinstaller-windows-2025:py3.13-pyi6.22.3 .
+#
+# Every version below is pinned, and every download is checked against a
+# sha256, so rebuilding gives the same tools.
+
+ARG BASE_IMAGE=ubuntu:24.04
+FROM ${BASE_IMAGE}
+
+# Wine from WineHQ: 11.0 implements KERNEL32.CopyFile2 (wine 9.0 of Ubuntu
+# 24.04 aborts on it) and its "wine" loader is a 64-bit binary.
+ARG WINE_VERSION=11.0.0.0~noble-1
+ARG WINEHQ_KEY_SHA256=d965d646defe94b3dfba6d5b4406900ac6c81065428bf9d9303ad7a72ee8d1b8
+
+ARG PYTHON_VERSION=3.13.17
+ARG PYTHON_MSI_SHA256="\
+core:592af28b25b8142111b3600c82792f778ffb522b12768170a205fb90e40c72e8 \
+dev:b489722e73be7870daa62df588b3bc0ebb56615e4486e687b1d3d6cd0ecd3236 \
+exe:985e3ce8b3f0a432fdadfa5aacac506635816c5d24a36fd6222b9e390da279d5 \
+lib:7d047ae8b57857e33c3827fe77b052297e61bdab6b3fd4fecd343c3c30e3a8ff \
+path:5e2e5404e71a4b3b1f80686737e15fc37aa97ae9503e1cadc7ffa7ed3f9e8b43 \
+pip:c735e5c194e517ddf182a29d3b22fe61948cb09268aa6c064351a3ff69b30cb3 \
+tcltk:ae3e5f9dd998b36d14655cd3444d0af906c1849c60aee40994eeb1e460a3cabf"
+
+# Microsoft Visual C++ 2015-2026 runtime (14.52). PyInstaller bundles
+# msvcp140.dll & co. from system32: they must be Microsoft's, and recent
+# enough for extensions built with a recent MSVC.
+ARG VC_REDIST_URL=https://download.visualstudio.microsoft.com/download/pr/78d061c5-9ef3-42ab-98ed-3309d1095dc4/9C02C9ED120F671B900E6B9471D890E3B2414117A7E53F4AE2E855466FA2B7C9/VC_redist.x64.exe
+ARG VC_REDIST_SHA256=9c02c9ed120f671b900e6b9471d890e3b2414117a7e53f4ae2e855466fa2b7c9
+
+ARG PIP_VERSION=26.3
+# setuptools < 81: the projects using this action pin it, so pip never has
+# to uninstall it at build time.
+ARG SETUPTOOLS_VERSION=80.10.2
+ARG WHEEL_VERSION=0.48.0
+ARG PYINSTALLER_VERSION=6.22.3
+ARG PYINSTALLER_HOOKS_CONTRIB_VERSION=2026.10
+
+ENV DEBIAN_FRONTEND=noninteractive \
+    WINEARCH=win64 \
+    WINEPREFIX=/wine \
+    WINEDEBUG=-all \
+    WINEDLLOVERRIDES=winemenubuilder.exe=d \
+    PIP_DISABLE_PIP_VERSION_CHECK=1 \
+    PIP_NO_CACHE_DIR=1
+
+# Wine (only the runtime libraries it needs) and the few tools used below.
+RUN set -eux; \
+    dpkg --add-architecture i386; \
+    apt-get update; \
+    apt-get install -y --no-install-recommends ca-certificates wget cabextract zip; \
+    mkdir -pm755 /etc/apt/keyrings; \
+    wget -nv -O /etc/apt/keyrings/winehq-archive.key https://dl.winehq.org/wine-builds/winehq.key; \
+    echo "${WINEHQ_KEY_SHA256}  /etc/apt/keyrings/winehq-archive.key" | sha256sum -c -; \
+    printf '%s\n' \
+        'Types: deb' \
+        'URIs: https://dl.winehq.org/wine-builds/ubuntu' \
+        'Suites: noble' \
+        'Components: main' \
+        'Architectures: amd64 i386' \
+        'Signed-By: /etc/apt/keyrings/winehq-archive.key' \
+        > /etc/apt/sources.list.d/winehq-noble.sources; \
+    apt-get update; \
+    apt-get install -y --no-install-recommends \
+        "winehq-stable=${WINE_VERSION}" \
+        "wine-stable=${WINE_VERSION}" \
+        "wine-stable-amd64=${WINE_VERSION}" \
+        "wine-stable-i386:i386=${WINE_VERSION}" \
+        libfontconfig1 libfreetype6 libgnutls30t64; \
+    rm -rf /var/lib/apt/lists/*; \
+    wine --version
+
+# Wine prefix (Windows 11) and Python, installed from the per-feature MSIs
+# of python.org. Mono and Gecko are not needed: skip their installation.
+# (winemenubuilder, disabled above, only creates desktop menu entries.)
+RUN set -eux; \
+    WINEDLLOVERRIDES="mscoree,mshtml=;${WINEDLLOVERRIDES}" wineboot --init; \
+    wine winecfg /v win11; \
+    cd /tmp; \
+    for entry in ${PYTHON_MSI_SHA256}; do \
+        msi="${entry%%:*}.msi"; \
+        wget -nv "https://www.python.org/ftp/python/${PYTHON_VERSION}/amd64/${msi}"; \
+        echo "${entry#*:}  ${msi}" | sha256sum -c -; \
+        wine msiexec /i "${msi}" /qn 'TARGETDIR=C:\Python313'; \
+        rm "${msi}"; \
+    done; \
+    wineserver -w; \
+    test -f /wine/drive_c/Python313/python.exe
+
+# python, pip and pyinstaller commands running the Windows Python.
+COPY Dockerfiles/winpython /usr/local/bin/python
+RUN set -eux; \
+    chmod 755 /usr/local/bin/python; \
+    ln -s python /usr/local/bin/pip; \
+    ln -s python /usr/local/bin/pyinstaller; \
+    python --version
+
+# Visual C++ runtime DLLs, extracted from the redistributable.
+RUN set -eux; \
+    mkdir /tmp/vc; \
+    cd /tmp/vc; \
+    wget -nv -O vc_redist.x64.exe "${VC_REDIST_URL}"; \
+    echo "${VC_REDIST_SHA256}  vc_redist.x64.exe" | sha256sum -c -; \
+    cabextract -q vc_redist.x64.exe; \
+    for payload in a*; do \
+        cabextract -q -d dll -F '*.dll_amd64' "${payload}" 2>/dev/null || true; \
+    done; \
+    rm -f dll/mfc*; \
+    for dll in dll/*.dll_amd64; do \
+        name="$(basename "${dll}" _amd64)"; \
+        cp "${dll}" "/wine/drive_c/windows/system32/${name}"; \
+    done; \
+    test -f /wine/drive_c/windows/system32/vcruntime140.dll; \
+    test -f /wine/drive_c/windows/system32/msvcp140.dll; \
+    cd /; \
+    rm -rf /tmp/vc
+
+# Build tools, pinned. The standard library is compiled once here so that no
+# run has to do it again.
+RUN set -eux; \
+    python -m pip install \
+        "pip==${PIP_VERSION}" \
+        "setuptools==${SETUPTOOLS_VERSION}" \
+        "wheel==${WHEEL_VERSION}" \
+        "pyinstaller==${PYINSTALLER_VERSION}" \
+        "pyinstaller-hooks-contrib==${PYINSTALLER_HOOKS_CONTRIB_VERSION}"; \
+    python -m compileall -q 'C:\Python313\Lib' > /dev/null || true; \
+    python -m pip check; \
+    pyinstaller --version; \
+    wineserver -w; \
+    rm -rf /tmp/* /wine/drive_c/users/*/AppData/Local/Temp/*
+
+# Historical /src layout, for "docker run -v $PWD:/src" outside GitHub.
+RUN mkdir -p /src /wine/drive_c/tmp && ln -s /src /wine/drive_c/src
+WORKDIR /wine/drive_c/src
+
+COPY entrypoint.sh /entrypoint.sh
+RUN chmod 755 /entrypoint.sh
+
+ENTRYPOINT ["/entrypoint.sh"]

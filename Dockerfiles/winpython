@@ -1,0 +1,8 @@
+#!/bin/sh
+# Runs the Windows Python of the image through wine. Installed as
+# /usr/local/bin/python, with pip and pyinstaller as symlinks to it.
+case "$(basename "$0")" in
+    pip) set -- -m pip "$@" ;;
+    pyinstaller) set -- -m PyInstaller "$@" ;;
+esac
+exec wine 'C:\Python313\python.exe' "$@"

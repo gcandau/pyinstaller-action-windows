@@ -10,15 +10,15 @@ inputs:
     required: True
     default: src
   pypi_url:
-    description: 'Specify a custom URL for PYPI'
+    description: 'Kept for compatibility, no longer used by pip: set pypi_index_url instead.'
     required: False
-    default: https://pypi.python.org/
+    default: https://pypi.org/
   pypi_index_url:
     description: 'Specify a custom URL for PYPI Index'
     required: False
-    default: https://pypi.python.org/simple
+    default: https://pypi.org/simple
   spec:
-    description: 'Specify a file path for .spec file'
+    description: 'Specify a file path for .spec file (default: every *.spec file of path)'
     required: False
     default: ""
   requirements:
@@ -27,7 +27,7 @@ inputs:
     default: "requirements.txt"
 outputs:
   output:
-    description: 'The output of PyInstaller'
+    description: 'Directory holding the packaged executables (<path>/dist/windows)'
 
 runs:
   using: 'docker'

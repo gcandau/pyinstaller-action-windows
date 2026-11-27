@@ -1,8 +1,9 @@
-# Pinned by digest (same image as the 3.12 / latest tags on 2025-03-14) so that
-# pushing a new image to Docker Hub never changes this branch.
-FROM gcandau/pyinstaller-windows-2025@sha256:41ee48b82d035342c6a2dc272d719a9c233779ae0120ebcc2995242de39a7bd8
+# Image built from Dockerfiles/Dockerfile-py3.13-win64 and pushed to Docker Hub
+# (see Dockerfiles/README.md). The entrypoint is copied again here so that a
+# change to it does not need a new image.
+FROM gcandau/pyinstaller-windows-2025:py3.13-pyi6.22.3
 
 COPY entrypoint.sh /entrypoint.sh
-RUN chmod +x /entrypoint.sh
+RUN chmod 755 /entrypoint.sh
 
 ENTRYPOINT ["/entrypoint.sh"]

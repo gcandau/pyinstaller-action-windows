@@ -1,0 +1,28 @@
+name: Test action
+
+# Run by hand once the image is on Docker Hub (Actions tab > Test action).
+on:
+  workflow_dispatch:
+
+jobs:
+  package:
+    strategy:
+      fail-fast: false
+      matrix:
+        runner: [ubuntu-24.04, ubuntu-latest]
+    runs-on: ${{ matrix.runner }}
+    steps:
+      - uses: actions/checkout@v7
+
+      - name: PyInstaller Windows
+        id: pyinstaller
+        uses: ./
+        with:
+          path: tests/app
+
+      - name: Check the executable
+        run: |
+          exe="${{ steps.pyinstaller.outputs.output }}/hello.exe"
+          test -f "$exe"
+          head -c 2 "$exe" | grep -q MZ
+          unzip -l tests/app/dist/archive.zip | grep -q hello.exe

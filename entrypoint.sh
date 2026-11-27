@@ -1,58 +1,88 @@
 #!/bin/bash
+# Entrypoint of the pyinstaller-action-windows Docker action.
+# Arguments, in the order of action.yml: path, pypi_url, pypi_index_url,
+# spec, requirements.
+set -euo pipefail
 
-# Fail on errors.
-set -e
+SRCDIR=${1:-/src}
+PYPI_URL=${2:-}
+PYPI_INDEX_URL=${3:-}
+SPEC_FILE=${4:-}
+REQUIREMENTS=${5:-}
 
-# Make sure .bashrc is sourced
-. /root/.bashrc
+# One wineserver for the whole run (pip, PyInstaller and their child
+# processes), instead of one started and stopped by each wine call.
+wineserver -p
+trap 'wineserver -k 2>/dev/null || true' EXIT
 
-# Allow the workdir to be set using an env var.
-# Useful for CI pipiles which use docker for their build steps
-# and don't allow that much flexibility to mount volumes
-SRCDIR=$1
-
-PYPI_URL=$2
-
-PYPI_INDEX_URL=$3
-
-WORKDIR=${SRCDIR:-/src}
-
-SPEC_FILE=${4:-*.spec}
-
-# Do not upgrade pip/setuptools/wheel here: uninstalling setuptools can make
-# pip fall back to shutil.copy2 -> KERNEL32.CopyFile2, which wine 9.0 lacks,
-# and the process aborts. The versions baked into the image are used as is.
-
-#
-# In case the user specified a custom URL for PYPI, then use
-# that one, instead of the default one.
-#
-if [[ "$PYPI_URL" != "https://pypi.python.org/" ]] || \
-   [[ "$PYPI_INDEX_URL" != "https://pypi.python.org/simple" ]]; then
-    # the funky looking regexp just extracts the hostname, excluding port
-    # to be used as a trusted-host.
-    mkdir -p /wine/drive_c/users/root/pip
-    echo "[global]" > /wine/drive_c/users/root/pip/pip.ini
-    echo "index = $PYPI_URL" >> /wine/drive_c/users/root/pip/pip.ini
-    echo "index-url = $PYPI_INDEX_URL" >> /wine/drive_c/users/root/pip/pip.ini
-    echo "trusted-host = $(echo $PYPI_URL | perl -pe 's|^.*?://(.*?)(:.*?)?/.*$|$1|')" >> /wine/drive_c/users/root/pip/pip.ini
-
-    echo "Using custom pip.ini: "
-    cat /wine/drive_c/users/root/pip/pip.ini
+# Custom package index. pip reads PIP_* variables, and wine passes the
+# environment on to the Windows Python.
+is_default_index() {
+    case "${1%/}" in
+        "" | https://pypi.org/simple | https://pypi.python.org/simple) return 0 ;;
+        *) return 1 ;;
+    esac
+}
+if ! is_default_index "$PYPI_INDEX_URL"; then
+    host=${PYPI_INDEX_URL#*://}
+    host=${host%%/*}
+    host=${host##*@}
+    host=${host%%:*}
+    export PIP_INDEX_URL="$PYPI_INDEX_URL"
+    export PIP_TRUSTED_HOST="$host"
+    echo "Using a custom package index on ${host}"
+elif [[ -n "$PYPI_URL" && "${PYPI_URL%/}" != https://pypi.org && "${PYPI_URL%/}" != https://pypi.python.org ]]; then
+    echo "::warning::pypi_url is no longer used by pip; set pypi_index_url to use a custom index."
 fi
 
-cd $WORKDIR
+cd "$SRCDIR"
 
-if [ -f $5 ]; then
-    pip install -r $5
-fi # [ -f $5 ]
+echo "::group::Build environment"
+python -c "import platform, PyInstaller; print('Python', platform.python_version(), '- PyInstaller', PyInstaller.__version__)"
+echo "::endgroup::"
 
+# The image's pip, setuptools and wheel are used as they are: upgrading them
+# here would only slow every run down.
+if [[ -n "$REQUIREMENTS" && -f "$REQUIREMENTS" ]]; then
+    echo "::group::pip install -r ${REQUIREMENTS}"
+    pip install --no-compile -r "$REQUIREMENTS"
+    echo "::endgroup::"
+elif [[ -n "$REQUIREMENTS" && "$REQUIREMENTS" != requirements.txt ]]; then
+    echo "::warning::Requirements file '${REQUIREMENTS}' not found in '${SRCDIR}'."
+fi
 
+# Spec file(s): the "spec" input, else every *.spec of the source directory.
+shopt -s nullglob
+if [[ -n "$SPEC_FILE" && -f "$SPEC_FILE" ]]; then
+    specs=("$SPEC_FILE")
+else
+    # shellcheck disable=SC2206  # the input may be a glob pattern
+    specs=(${SPEC_FILE:-*.spec})
+fi
+shopt -u nullglob
+if (( ${#specs[@]} == 0 )); then
+    echo "::error::No .spec file found in '${SRCDIR}' (spec input: '${SPEC_FILE}')."
+    exit 1
+fi
 
-# if [[ "$@" == "" ]]; then
-pyinstaller --clean -y --dist ./dist/windows --workpath /tmp $SPEC_FILE
-chown -R --reference=. ./dist/windows
-zip ./dist/archive.zip ./dist/windows/*.exe
-# else
-    # sh -c "$@"
-# fi # [[ "$@" == "" ]]
+for spec in "${specs[@]}"; do
+    echo "::group::pyinstaller ${spec}"
+    pyinstaller --clean -y --distpath ./dist/windows --workpath /tmp/pyinstaller-work "$spec"
+    echo "::endgroup::"
+done
+
+# dist/archive.zip: the executables at the top of dist/windows.
+shopt -s nullglob
+exes=(./dist/windows/*.exe)
+shopt -u nullglob
+rm -f ./dist/archive.zip
+if (( ${#exes[@]} > 0 )); then
+    zip ./dist/archive.zip "${exes[@]}"
+fi
+
+# The container runs as root: give the results to the workspace owner.
+chown -R --reference=. ./dist
+
+if [[ -n "${GITHUB_OUTPUT:-}" ]]; then
+    echo "output=${SRCDIR%/}/dist/windows" >> "$GITHUB_OUTPUT"
+fi
