@@ -10,9 +10,10 @@ The [*Build image*](../.github/workflows/build-image.yml) workflow builds the im
 
 Once per repository:
 
-1. Enable Actions (Actions tab of the repository).
-2. On Docker Hub, create a personal access token with *Read & Write* access.
-3. In the repository, Settings > Secrets and variables > Actions, add the secrets `DOCKERHUB_USERNAME` and `DOCKERHUB_TOKEN`.
+1. Make sure the workflow is on the repository's default branch: GitHub only shows *Run workflow* for a manual workflow found there. On this fork, the default branch is `python3-13-pyinstaller-6-22` (Settings > General > Default branch).
+2. Enable Actions (Actions tab of the repository).
+3. On Docker Hub, create a personal access token with *Read & Write* access.
+4. In the repository, Settings > Secrets and variables > Actions, add the secrets `DOCKERHUB_USERNAME` and `DOCKERHUB_TOKEN`.
 
 Then: Actions > *Build image* > *Run workflow*, on the branch to build. The pushed digest is shown in the run's summary. Pin it in the root `Dockerfile` (`FROM gcandau/pyinstaller-windows-2025:py3.13-pyi6.22.3@sha256:…`), so that a later push of the same tag cannot change the action.
 
