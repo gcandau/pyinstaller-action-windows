@@ -81,7 +81,7 @@ The action is tested on `ubuntu-24.04`. The images of the previous branches (win
 
 ## Docker image
 
-The image is built from [`Dockerfiles/Dockerfile-py3.13-win64`](Dockerfiles/Dockerfile-py3.13-win64) and pushed by hand to Docker Hub, see [`Dockerfiles/README.md`](Dockerfiles/README.md).
+The image is built from [`Dockerfiles/Dockerfile-py3.13-win64`](Dockerfiles/Dockerfile-py3.13-win64) and pushed to Docker Hub by the manual *Build image* workflow, which then tests the action; see [`Dockerfiles/README.md`](Dockerfiles/README.md).
 
 ## FAQ
 

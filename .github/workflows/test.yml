@@ -1,8 +1,10 @@
 name: Test action
 
-# Run by hand once the image is on Docker Hub (Actions tab > Test action).
+# Run by hand once the image is on Docker Hub (Actions tab > Test action);
+# also run by the "Build image" workflow right after a push.
 on:
   workflow_dispatch:
+  workflow_call:
 
 jobs:
   package:

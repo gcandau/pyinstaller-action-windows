@@ -13,7 +13,7 @@ FROM ${BASE_IMAGE}
 # Wine from WineHQ: 11.0 implements KERNEL32.CopyFile2 (wine 9.0 of Ubuntu
 # 24.04 aborts on it) and its "wine" loader is a 64-bit binary.
 ARG WINE_VERSION=11.0.0.0~noble-1
-ARG WINEHQ_KEY_SHA256=d965d646defe94b3dfba6d5b4406900ac6c81065428bf9d9303ad7a72ee8d1b8
+ARG WINEHQ_GPG_SHA256=d965d646defe94b3dfba6d5b4406900ac6c81065428bf9d9303ad7a72ee8d1b8
 
 ARG PYTHON_VERSION=3.13.17
 ARG PYTHON_MSI_SHA256="\
@@ -54,7 +54,7 @@ RUN set -eux; \
     apt-get install -y --no-install-recommends ca-certificates wget cabextract zip; \
     mkdir -pm755 /etc/apt/keyrings; \
     wget -nv -O /etc/apt/keyrings/winehq-archive.key https://dl.winehq.org/wine-builds/winehq.key; \
-    echo "${WINEHQ_KEY_SHA256}  /etc/apt/keyrings/winehq-archive.key" | sha256sum -c -; \
+    echo "${WINEHQ_GPG_SHA256}  /etc/apt/keyrings/winehq-archive.key" | sha256sum -c -; \
     printf '%s\n' \
         'Types: deb' \
         'URIs: https://dl.winehq.org/wine-builds/ubuntu' \
