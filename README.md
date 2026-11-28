@@ -77,7 +77,7 @@ jobs:
 
 ## Runners
 
-The action is tested on `ubuntu-24.04`. The images of the previous branches (wine 9.0) do not start on Ubuntu 26.04 (`ubuntu-latest` since autumn 2026): `wine: socket : Function not implemented`. This branch's wine 11 starts with a 64-bit loader, which should avoid it; run the *Test action* workflow of this repository on both runners before moving to `ubuntu-latest`.
+Use `runs-on: ubuntu-24.04`. On Ubuntu 26.04 (`ubuntu-latest` since autumn 2026), wine does not start inside the action's container, with wine 9.0 as with wine 11: `wine: socket : Function not implemented`. The *Test action* workflow still runs on `ubuntu-latest`, without failing the run, to show when this changes.
 
 ## Docker image
 

@@ -13,6 +13,9 @@ jobs:
       matrix:
         runner: [ubuntu-24.04, ubuntu-latest]
     runs-on: ${{ matrix.runner }}
+    # wine does not start in containers on Ubuntu 26.04 yet (see README):
+    # report it without failing the run.
+    continue-on-error: ${{ matrix.runner == 'ubuntu-latest' }}
     steps:
       - uses: actions/checkout@v7
 
